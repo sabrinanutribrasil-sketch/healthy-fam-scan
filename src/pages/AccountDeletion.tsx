@@ -57,8 +57,8 @@ const AccountDeletion = () => {
       setSubmitted(true);
       toast.success("Solicitação registrada com sucesso.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível registrar a solicitação: ${msg}`);
+      console.error("deletion request failed", err instanceof Error ? err.message : err);
+      toast.error("Não foi possível registrar a solicitação agora. Tente novamente em alguns instantes.");
     } finally {
       setSubmitting(false);
     }

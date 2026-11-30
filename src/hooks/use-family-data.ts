@@ -100,7 +100,8 @@ export function useFamilyData(): FamilyData {
         setMembers((membersRes.data as FamilyMember[]) ?? []);
         setScans((scansRes.data as ScanRecord[]) ?? []);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Erro ao carregar dados");
+        console.error("family data load failed", err instanceof Error ? err.message : err);
+        if (active) setError("Não foi possível carregar os dados da família agora. Tente novamente.");
       } finally {
         if (active) setLoading(false);
       }

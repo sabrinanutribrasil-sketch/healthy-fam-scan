@@ -85,7 +85,14 @@ const Login = () => {
         navigate("/app", { replace: true });
       }
     } catch (err: any) {
-      toast.error(err?.message ?? "Algo deu errado");
+      // Keep the detail in the console only: auth messages such as
+      // "User already registered" let anyone test which e-mails have accounts.
+      console.error("auth failure", err?.message ?? err);
+      toast.error(
+        mode === "signup"
+          ? "Não foi possível criar a conta com esses dados. Verifique o e-mail e a senha e tente novamente."
+          : "E-mail ou senha incorretos."
+      );
     } finally {
       setLoading(false);
     }
@@ -103,8 +110,10 @@ const Login = () => {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setLoading(false);
-    if (error) toast.error(error.message);
-    else toast.success("Enviamos um link para redefinir sua senha. Confira seu e-mail.");
+    if (error) {
+      console.error("password reset failure", error.message);
+      toast.error("Não foi possível enviar o link agora. Tente novamente em alguns instantes.");
+    } else toast.success("Enviamos um link para redefinir sua senha. Confira seu e-mail.");
   };
 
   return (

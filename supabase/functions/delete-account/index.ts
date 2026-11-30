@@ -4,6 +4,14 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
+// Keep only enough of the address to evidence the processing of the request,
+// without retaining the personal data of an account that was just erased.
+function maskEmail(email: string | undefined): string {
+  if (!email || !email.includes("@")) return "desconhecido";
+  const [local, domain] = email.split("@");
+  return `${local.slice(0, 1)}***@${domain}`;
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -59,24 +67,26 @@ Deno.serve(async (req: Request) => {
       // Body is optional
     }
 
-    // Re-authenticate: verify password if provided
-    if (body.password) {
-      const reauthResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: Deno.env.get("SUPABASE_ANON_KEY")!,
-        },
-        body: JSON.stringify({ email: userEmail, password: body.password }),
-      });
+    // Re-authenticate: the password is mandatory for this irreversible operation
+    if (!body.password || typeof body.password !== "string") {
+      return jsonResponse({
+        error: "Informe sua senha para confirmar a exclusão da conta.",
+      }, 400);
+    }
 
-      if (!reauthResponse.ok) {
-        const reauthError = await reauthResponse.json();
-        return jsonResponse({
-          error: "Senha incorreta. Verifique e tente novamente.",
-          detail: reauthError?.error_description ?? reauthError?.msg,
-        }, 403);
-      }
+    const reauthResponse = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: Deno.env.get("SUPABASE_ANON_KEY")!,
+      },
+      body: JSON.stringify({ email: userEmail, password: body.password }),
+    });
+
+    if (!reauthResponse.ok) {
+      return jsonResponse({
+        error: "Senha incorreta. Verifique e tente novamente.",
+      }, 403);
     }
 
     // Create admin Supabase client
@@ -100,7 +110,6 @@ Deno.serve(async (req: Request) => {
     const profileData = await profileResponse.json();
     const profile = Array.isArray(profileData) ? profileData[0] : null;
     const familyId = profile?.family_id ?? null;
-    const displayName = profile?.display_name ?? userEmail;
 
     // Step 2: Check if user owns the family or is a member
     let familyOwnerId: string | null = null;
@@ -193,8 +202,8 @@ Deno.serve(async (req: Request) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          email: userEmail,
-          name: displayName,
+          email: maskEmail(userEmail),
+          name: null,
           request_type: "account_deletion",
           subject: "Exclusão de conta — processada via app",
           message: `Conta excluída em ${new Date().toISOString()}. Família ${familyId ? (familyOwnerId === userId ? "excluída (owner)" : "mantida (membro)") : "não vinculada"}.`,

@@ -30,7 +30,10 @@ const ResetPassword = () => {
     setLoading(true);
     const { error } = await supabase.auth.updateUser({ password });
     setLoading(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      console.error("password update failed", error.message);
+      return toast.error("Não foi possível alterar a senha agora. Tente novamente.");
+    }
     toast.success("Senha alterada com sucesso!");
     navigate("/app", { replace: true });
   };

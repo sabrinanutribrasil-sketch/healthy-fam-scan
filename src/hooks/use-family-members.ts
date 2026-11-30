@@ -83,7 +83,8 @@ export function useFamilyMembers() {
         if (mErr) throw mErr;
         if (active) setMembers((data as FamilyMember[]) ?? []);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Erro ao carregar membros");
+        console.error("family members load failed", err instanceof Error ? err.message : err);
+        if (active) setError("Não foi possível carregar os membros agora. Tente novamente.");
       } finally {
         if (active) setLoading(false);
       }

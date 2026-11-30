@@ -101,7 +101,20 @@ const Scan = () => {
       const { data, error } = await supabase.functions.invoke("scan-analyze", {
         body: { image: dataUrl, type: mode === "nota" ? "receipt" : "label" },
       });
-      if (error) throw error;
+      if (error) {
+        // Surface the function's own message (quota reached, AI unavailable, ...)
+        let message = "Não foi possível analisar a imagem. Tente novamente.";
+        const ctx = (error as { context?: Response }).context;
+        if (ctx && typeof ctx.json === "function") {
+          try {
+            const payload = await ctx.json();
+            if (payload?.error) message = String(payload.error);
+          } catch {
+            // keep the generic message
+          }
+        }
+        throw new Error(message);
+      }
       if (data?.error) throw new Error(data.error);
 
       if (mode === "nota") setReceipt(data.result as ReceiptResult);

@@ -66,6 +66,11 @@ const Settings = () => {
       return;
     }
 
+    if (!deletePassword) {
+      toast.error("Informe sua senha para confirmar a exclusão da conta.");
+      return;
+    }
+
     setDeleting(true);
 
     try {
@@ -85,7 +90,7 @@ const Settings = () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          password: deletePassword || undefined,
+          password: deletePassword,
         }),
       });
 
@@ -213,8 +218,8 @@ const Settings = () => {
                 <li>Planejamento alimentar</li>
               </ul>
               <span className="block">
-                Para confirmar, digite <strong>EXCLUIR</strong> abaixo e, se
-                quiser, sua senha para reconfirmar sua identidade.
+                Para confirmar, digite <strong>EXCLUIR</strong> abaixo e informe
+                sua senha para reconfirmar sua identidade.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -230,7 +235,7 @@ const Settings = () => {
               />
             </div>
             <div>
-              <Label className="text-xs">Sua senha (reconfirmação)</Label>
+              <Label className="text-xs">Sua senha (obrigatória)</Label>
               <Input
                 type="password"
                 value={deletePassword}
@@ -245,7 +250,7 @@ const Settings = () => {
             <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteAccount}
-              disabled={deleting || deleteConfirmText !== "EXCLUIR"}
+              disabled={deleting || deleteConfirmText !== "EXCLUIR" || !deletePassword}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleting ? (

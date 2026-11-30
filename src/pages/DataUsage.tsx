@@ -42,8 +42,8 @@ const DataUsage = () => {
       setSent(true);
       toast.success("Mensagem enviada! Responderemos em breve.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível enviar a mensagem: ${msg}`);
+      console.error("support request failed", err instanceof Error ? err.message : err);
+      toast.error("Não foi possível enviar a mensagem agora. Tente novamente em alguns instantes.");
     } finally {
       setSubmitting(false);
     }

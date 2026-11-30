@@ -5,7 +5,6 @@ import { mergeShoppingState } from "../_shared/shopping-state.ts";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const DAYS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 
 function strictSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(strictSchema);
@@ -15,77 +14,6 @@ function strictSchema(value: unknown): unknown {
     return obj;
   }
   return value;
-}
-
-function generateMockPlan(pantry: { name: string; quantity: string }[], prefs: Preferences): MealPlan {
-  const available = pantry.map(p => p.name);
-  const shopping: { name: string; quantity: string; category: string }[] = [];
-
-  const baseMeals: Record<string, { title: string; minutes: number; ingredients: { name: string; quantity: string; available: boolean }[]; steps: string[] }> = {
-    "Café da manhã": {
-      title: "Vitamina de frutas com aveia",
-      minutes: 10,
-      ingredients: [
-        { name: "banana", quantity: "1 unidade", available: available.some(a => a.toLowerCase().includes("banana")) },
-        { name: "aveia", quantity: "3 colheres de sopa", available: available.some(a => a.toLowerCase().includes("aveia")) },
-        { name: "leite", quantity: "200ml", available: available.some(a => a.toLowerCase().includes("leite")) },
-        { name: "mel", quantity: "1 colher de chá", available: false },
-      ],
-      steps: ["Bata todos os ingredientes no liquidificador.", "Sirva imediatamente."],
-    },
-    "Almoço": {
-      title: "Arroz, feijão e frango grelhado com salada",
-      minutes: 30,
-      ingredients: [
-        { name: "arroz", quantity: "2 xícaras", available: available.some(a => a.toLowerCase().includes("arroz")) },
-        { name: "feijão", quantity: "1 concha", available: available.some(a => a.toLowerCase().includes("feijão")) },
-        { name: "frango", quantity: "300g", available: available.some(a => a.toLowerCase().includes("frango")) },
-        { name: "alface", quantity: "à vontade", available: available.some(a => a.toLowerCase().includes("alface")) },
-        { name: "tomate", quantity: "1 unidade", available: available.some(a => a.toLowerCase().includes("tomate")) },
-      ],
-      steps: ["Cozinhe o arroz.", "Aqueça o feijão.", "Grelhe o frango temperado.", "Monte a salada e sirva."],
-    },
-    "Jantar": {
-      title: "Sopa de legumes com ovo",
-      minutes: 25,
-      ingredients: [
-        { name: "cenoura", quantity: "1 unidade", available: available.some(a => a.toLowerCase().includes("cenoura")) },
-        { name: "batata", quantity: "1 unidade", available: available.some(a => a.toLowerCase().includes("batata")) },
-        { name: "ovo", quantity: "2 unidades", available: available.some(a => a.toLowerCase().includes("ovo")) },
-        { name: "cebola", quantity: "1/2 unidade", available: false },
-      ],
-      steps: ["Refogue a cebola.", "Adicione os legumes picados e água.", "Cozinhe até amaciar.", "Adicione os ovos cozidos e sirva."],
-    },
-  };
-
-  const meals = prefs.meals.map(slot => {
-    const base = baseMeals[slot] ?? baseMeals["Almoço"];
-    return {
-      slot,
-      title: base.title,
-      minutes: Math.min(base.minutes, prefs.minutes),
-      ingredients: base.ingredients,
-      steps: base.steps,
-    };
-  });
-
-  const days = DAYS.map(day => ({ day, meals }));
-
-  if (!available.some(a => a.toLowerCase().includes("mel"))) shopping.push({ name: "Mel", quantity: "1 pote pequeno", category: "Outros" });
-  if (!available.some(a => a.toLowerCase().includes("cebola"))) shopping.push({ name: "Cebola", quantity: "1 kg", category: "Vegetais" });
-  if (!available.some(a => a.toLowerCase().includes("cenoura"))) shopping.push({ name: "Cenoura", quantity: "1 kg", category: "Vegetais" });
-  if (!available.some(a => a.toLowerCase().includes("batata"))) shopping.push({ name: "Batata", quantity: "1 kg", category: "Vegetais" });
-
-  return {
-    days,
-    shopping,
-    tips: [
-      "Ajuste as quantidades conforme o apetite de cada membro da família.",
-      "Reaproveite sobras para evitar desperdício.",
-      "Confira os rótulos dos produtos antes de comprar.",
-    ],
-    estimated_cost: Math.min(prefs.budget, 80 * prefs.people),
-  };
 }
 
 async function generateAIPlan(pantry: { name: string; quantity: string }[], prefs: Preferences): Promise<MealPlan> {
@@ -210,12 +138,14 @@ Deno.serve(async req => {
     }
     if (existing?.generated_at && Date.now() - new Date(existing.generated_at).getTime() < 30000) return json({ error: "Aguarde alguns segundos antes de gerar novamente." }, 429);
 
+    // Never save a canned menu as if the AI had produced it: a plan that ignores
+    // the family's allergies must surface as a failure, not as a result.
     let plan: MealPlan;
     try {
       plan = await generateAIPlan(pantry, preferences);
     } catch (aiErr) {
-      console.error("AI plan generation failed, falling back to mock:", aiErr instanceof Error ? aiErr.message : "unknown");
-      plan = validatePlan(generateMockPlan(pantry, preferences), preferences);
+      console.error("AI plan generation failed:", aiErr instanceof Error ? aiErr.message : "unknown");
+      return json({ error: "Não foi possível gerar o cardápio agora. Tente novamente em alguns instantes." }, 503);
     }
     const generated_at = new Date().toISOString();
     const { error } = await db.from("family_meal_planning").upsert({ family_id: profile.family_id, pantry, preferences: body.preferences, plan, generated_at, checked_items: [] });
