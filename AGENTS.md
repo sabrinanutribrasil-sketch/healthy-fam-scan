@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Derive browser and touch icons from the existing leaf brand mark, keeping static assets in public and explicit links in index.html so web icons remain consistent across browsers.
+
 - Keep web password-recovery redirects same-origin and native redirects on the public HTTPS reset page; route PASSWORD_RECOVERY before normal login navigation and validate the session with Auth before enabling password updates, so email recovery never opens a native localhost URL or skips the form.
 
 - Render share cards locally from observed receipt scores, with explicit opt-in for the family name; use Capacitor Share/Filesystem on native and Web Share with PNG-download fallback on web so private health data is never uploaded for sharing.
