@@ -1,41 +1,68 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Leaf, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
+import { recoveryLinkState } from "@/lib/password-recovery";
 
 const ResetPassword = () => {
   const navigate = useNavigate();
+  const { recovering, signOut } = useAuth();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState<"checking" | "ready" | "invalid">("checking");
+  const [linkState] = useState(() => recoveryLinkState(window.location.href));
 
   useEffect(() => {
-    if (window.location.hash.includes("type=recovery")) setReady(true);
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setReady(true);
-    });
-    supabase.auth.getSession().then(({ data: s }) => { if (s.session) setReady(true); });
-    return () => data.subscription.unsubscribe();
-  }, []);
+    let active = true;
+    const validate = async () => {
+      if (linkState === "error" || (linkState === "missing" && !recovering)) {
+        setStatus("invalid");
+        return;
+      }
+      try {
+        // The shared client consumes hash/PKCE links during initialization.
+        // Do not exchange a single-use code twice or trust URL tokens alone.
+        const sessionResult = await supabase.auth.getSession();
+        if (sessionResult.error || !sessionResult.data.session) {
+          if (active) setStatus("invalid");
+          return;
+        }
+        const { data, error } = await supabase.auth.getUser();
+        if (active) {
+          setStatus(!error && data.user ? "ready" : "invalid");
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+      } catch {
+        if (active) setStatus("invalid");
+      }
+    };
+    void validate();
+    return () => { active = false; };
+  }, [linkState, recovering]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || status !== "ready") return;
     if (password.length < 8) return toast.error("A senha precisa ter no mínimo 8 caracteres");
     if (password !== confirm) return toast.error("As senhas não conferem");
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setLoading(false);
-    if (error) {
-      console.error("password update failed", error.message);
-      return toast.error("Não foi possível alterar a senha agora. Tente novamente.");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      await signOut();
+      toast.success("Senha alterada! Entre com sua nova senha no site ou no aplicativo NutriCasa.");
+      navigate("/login", { replace: true });
+    } catch {
+      toast.error("Não foi possível alterar a senha. Solicite um novo link e tente novamente.");
+    } finally {
+      setLoading(false);
     }
-    toast.success("Senha alterada com sucesso!");
-    navigate("/app", { replace: true });
   };
 
   return (
@@ -45,17 +72,22 @@ const ResetPassword = () => {
           <Leaf className="w-6 h-6 text-primary-foreground" />
         </div>
         <h1 className="text-4xl font-display mb-2">Nova senha</h1>
-        {!ready ? (
-          <p className="text-muted-foreground">Abra esta página pelo link enviado ao seu e-mail.</p>
+        {status === "checking" ? (
+          <div role="status" className="flex items-center gap-2 mt-6 text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" />Verificando seu link…</div>
+        ) : status === "invalid" ? (
+          <div className="space-y-4 mt-6">
+            <p role="alert" className="text-muted-foreground">Este link é inválido, expirou ou já foi utilizado. Solicite um novo link e abra somente o e-mail mais recente.</p>
+            <Button asChild className="w-full"><Link to="/login">Solicitar novo link</Link></Button>
+          </div>
         ) : (
           <form onSubmit={submit} className="space-y-4 mt-6">
             <div>
-              <Label>Nova senha</Label>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 mt-1.5 rounded-xl bg-card" />
+              <Label htmlFor="new-password">Nova senha</Label>
+              <Input id="new-password" aria-label="Nova senha" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 mt-1.5 rounded-xl bg-card" />
             </div>
             <div>
-              <Label>Confirme a nova senha</Label>
-              <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 mt-1.5 rounded-xl bg-card" />
+              <Label htmlFor="confirm-password">Confirme a nova senha</Label>
+              <Input id="confirm-password" aria-label="Confirme a nova senha" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-12 mt-1.5 rounded-xl bg-card" />
             </div>
             <Button type="submit" size="lg" disabled={loading} className="w-full h-14 rounded-2xl gradient-primary shadow-glow">
               {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Salvar nova senha"}

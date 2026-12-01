@@ -1,3 +1,7 @@
+# Password recovery
+- [x] Fix native/public recovery redirects, recovery navigation and invalid-link handling; automated password-update tests and mobile expired-link navigation checked.
+- [ ] Confirm a real recovery email and Android request after publishing and updating the Android package (requires user email/device).
+
 # Sustainability and proteins
 - [x] Clarify essential protein nutrition separately from environmental indicators without changing scores, with neutral category visuals and estimate limitations; authenticated mobile/desktop views and nutrition-profile link verified, with no overflow or runtime errors.
 

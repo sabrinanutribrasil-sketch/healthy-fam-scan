@@ -10,6 +10,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePrivacyConsent } from "@/hooks/use-privacy-consent";
 import { toast } from "sonner";
+import { Capacitor } from "@capacitor/core";
+import { passwordResetUrl } from "@/lib/password-recovery";
 
 const signupSchema = z.object({
   displayName: z.string().trim().min(2, "Mínimo 2 caracteres").max(60),
@@ -25,7 +27,7 @@ const loginSchema = z.object({
 
 const Login = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, recovering } = useAuth();
   const { saveConsent } = usePrivacyConsent();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [loading, setLoading] = useState(false);
@@ -33,8 +35,8 @@ const Login = () => {
   const [consents, setConsents] = useState({ privacy: false, terms: false, data: false });
 
   useEffect(() => {
-    if (user) navigate("/app", { replace: true });
-  }, [user, navigate]);
+    if (user && !recovering) navigate("/app", { replace: true });
+  }, [user, recovering, navigate]);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -100,20 +102,24 @@ const Login = () => {
 
 
   const handleForgot = async () => {
+    if (loading) return;
     const email = form.email.trim();
     if (!z.string().email().safeParse(email).success) {
       toast.error("Digite seu e-mail no campo acima e toque novamente em \"Esqueci minha senha\".");
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setLoading(false);
-    if (error) {
-      console.error("password reset failure", error.message);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: passwordResetUrl(window.location.origin, Capacitor.isNativePlatform()),
+      });
+      if (error) throw error;
+      toast.success("Se houver uma conta com esse e-mail, enviaremos o link. Abra apenas o e-mail mais recente.");
+    } catch {
       toast.error("Não foi possível enviar o link agora. Tente novamente em alguns instantes.");
-    } else toast.success("Enviamos um link para redefinir sua senha. Confira seu e-mail.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
