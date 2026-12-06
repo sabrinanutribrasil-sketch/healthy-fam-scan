@@ -1,44 +1,18 @@
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Heart, Leaf, Recycle, Sprout, TrendingDown, Award, ScanLine, Droplets, TreePine, Factory } from "lucide-react";
+import { ArrowLeft, ArrowRight, Heart, Leaf, Recycle, Sprout, TrendingDown, Award, ScanLine, Droplets, Factory, Trash2 } from "lucide-react";
 import { motion } from "framer-motion";
-import { useFamilyData, type ScanRecord } from "@/hooks/use-family-data";
+import { useFamilyData } from "@/hooks/use-family-data";
 import { Skeleton } from "@/components/ui/skeleton";
-import { foodDatabase } from "@/lib/food-database";
 import { Button } from "@/components/ui/button";
-
-type ScanResult = {
-  items?: { name?: string; category?: string; nova_class?: number; health_flag?: string }[];
-};
-
-type MonthImpact = {
-  label: string;
-  co2: number;
-  ultraPct: number;
-};
-
-type CategoryImpact = {
-  category: string;
-  count: number;
-  co2: number;
-  label: string;
-};
-
-const CATEGORY_LABELS: Record<string, string> = {
-  frutas: "Frutas",
-  vegetais: "Vegetais",
-  cereais: "Cereais",
-  leguminosas: "Leguminosas",
-  proteinas: "Proteínas",
-  laticinios: "Laticínios",
-  bebidas: "Bebidas",
-  snacks: "Snacks",
-  doces: "Doces",
-  molhos: "Molhos",
-  panificacao: "Panificação",
-  congelados: "Congelados",
-  oleos: "Óleos",
-  outros: "Outros",
-};
+import {
+  deriveEcoScore,
+  deriveWasteAvoidedKg,
+  derivePackaging,
+  deriveMonthlyWaste,
+  deriveCategoryCounts,
+  receiptItems,
+  MONTH_LABELS,
+} from "@/lib/sustainability";
 
 const SEASONAL_FOODS = [
   { month: "Out", foods: ["Mamão", "Laranja", "Abóbora", "Chuchu", "Beterraba"] },
@@ -46,145 +20,33 @@ const SEASONAL_FOODS = [
   { month: "Dez", foods: ["Melancia", "Cereja", "Uva", "Pepino", "Tomate"] },
 ];
 
-function deriveCO2(scans: ScanRecord[]): number {
-  let totalCO2 = 0;
-  for (const scan of scans) {
-    const result = scan.result as ScanResult | null;
-    if (!result?.items) continue;
-    for (const item of result.items) {
-      const food = foodDatabase.find(f =>
-        f.name.toLowerCase() === (item.name ?? "").toLowerCase() ||
-        f.aliases?.some(a => a.toLowerCase() === (item.name ?? "").toLowerCase())
-      );
-      if (food?.co2PerKg) {
-        totalCO2 += food.co2PerKg;
-      } else {
-        const cat = item.category ?? "outros";
-        const fallback: Record<string, number> = {
-          proteinas: 8, laticinios: 3.2, cereais: 2.5, frutas: 0.6,
-          vegetais: 0.4, leguminosas: 0.9, bebidas: 1.5, doces: 4,
-          snacks: 5, congelados: 6, panificacao: 3, molhos: 3, oleos: 4, outros: 3,
-        };
-        totalCO2 += fallback[cat] ?? 3;
-      }
-    }
-  }
-  return Math.round(totalCO2 * 10) / 10;
-}
-
-function deriveMonthlyImpact(scans: ScanRecord[]): MonthImpact[] {
-  const receiptScans = scans.filter(s => s.scan_type === "receipt");
-  if (receiptScans.length === 0) return [];
-
-  const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-  const byMonth: Record<string, { co2: number; ultra: number; count: number; label: string }> = {};
-
-  for (const scan of receiptScans) {
-    const d = new Date(scan.created_at);
-    const key = `${d.getFullYear()}-${d.getMonth()}`;
-    const label = MONTHS[d.getMonth()];
-    if (!byMonth[key]) byMonth[key] = { co2: 0, ultra: 0, count: 0, label };
-
-    const result = scan.result as ScanResult | null;
-    if (result?.items) {
-      for (const item of result.items) {
-        const food = foodDatabase.find(f =>
-          f.name.toLowerCase() === (item.name ?? "").toLowerCase() ||
-          f.aliases?.some(a => a.toLowerCase() === (item.name ?? "").toLowerCase())
-        );
-        if (food?.co2PerKg) byMonth[key].co2 += food.co2PerKg;
-        else byMonth[key].co2 += 3;
-        if (item.nova_class === 4) byMonth[key].ultra++;
-      }
-    }
-    const total = scan.healthy_count + scan.warning_count + scan.avoid_count;
-    if (total > 0) {
-      byMonth[key].ultra = (byMonth[key].ultra / total) * 100;
-      byMonth[key].count++;
-    }
-  }
-
-  return Object.entries(byMonth)
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-5)
-    .map(([_, v]) => ({
-      label: v.label,
-      co2: Math.round(v.co2 * 10) / 10,
-      ultraPct: Math.round(v.ultra / Math.max(v.count, 1)),
-    }));
-}
-
-function deriveCategoryImpact(scans: ScanRecord[]): CategoryImpact[] {
-  const receiptScans = scans.filter(s => s.scan_type === "receipt");
-  if (receiptScans.length === 0) return [];
-
-  const catData: Record<string, { count: number; co2: number }> = {};
-
-  for (const scan of receiptScans) {
-    const result = scan.result as ScanResult | null;
-    if (!result?.items) continue;
-    for (const item of result.items) {
-      const cat = item.category ?? "outros";
-      if (!catData[cat]) catData[cat] = { count: 0, co2: 0 };
-      catData[cat].count++;
-
-      const food = foodDatabase.find(f =>
-        f.name.toLowerCase() === (item.name ?? "").toLowerCase() ||
-        f.aliases?.some(a => a.toLowerCase() === (item.name ?? "").toLowerCase())
-      );
-      const co2 = food?.co2PerKg ?? 3;
-      catData[cat].co2 += co2;
-    }
-  }
-
-  return Object.entries(catData)
-    .map(([cat, v]) => ({
-      category: cat,
-      count: v.count,
-      co2: Math.round(v.co2 * 10) / 10,
-      label: CATEGORY_LABELS[cat] ?? "Outros",
-    }))
-    .sort((a, b) => b.co2 - a.co2)
-    .slice(0, 6);
-}
-
-function deriveEcoScore(scans: ScanRecord[]): number {
-  const receiptScans = scans.filter(s => s.scan_type === "receipt");
-  if (receiptScans.length === 0) return 0;
-
-  let totalItems = 0;
-  let plantBased = 0;
-  let ultraProcessed = 0;
-  let lowCO2Items = 0;
-
-  for (const scan of receiptScans) {
-    const result = scan.result as ScanResult | null;
-    if (!result?.items) continue;
-    for (const item of result.items) {
-      totalItems++;
-      const cat = item.category ?? "outros";
-      if (["frutas", "vegetais", "leguminosas", "cereais"].includes(cat)) {
-        plantBased++;
-        lowCO2Items++;
-      }
-      if (item.nova_class === 4) ultraProcessed++;
-
-      const food = foodDatabase.find(f =>
-        f.name.toLowerCase() === (item.name ?? "").toLowerCase() ||
-        f.aliases?.some(a => a.toLowerCase() === (item.name ?? "").toLowerCase())
-      );
-      if (food?.co2PerKg && food.co2PerKg < 2) lowCO2Items++;
-    }
-  }
-
-  if (totalItems === 0) return 0;
-  const plantPct = (plantBased / totalItems) * 40;
-  const lowCO2Pct = (lowCO2Items / totalItems) * 30;
-  const ultraPenalty = (ultraProcessed / totalItems) * 30;
-  return Math.round(Math.max(0, Math.min(100, plantPct + lowCO2Pct + 30 - ultraPenalty)));
-}
-
-const MAX_CATEGORY_CO2 = 50;
+const RECYCLING_GUIDE = [
+  {
+    title: "Papel e papelão",
+    detail: "Caixas, sacolas de papel e guardanapos vão para a coleta seletiva, secos e limpos.",
+    icon: Recycle,
+  },
+  {
+    title: "Plástico",
+    detail: "Garrafas, potes e envelopos: enxágue e seque antes de descartar, senão o lote inteiro é descartado.",
+    icon: Droplets,
+  },
+  {
+    title: "Vidro e metal",
+    detail: "Potes de vidro, latas e tampas são recicláveis. Descarte separados e protegidos para não machucar ninguém.",
+    icon: Factory,
+  },
+  {
+    title: "Orgânicos",
+    detail: "Restos de comida, cascas e talos vão para compostagem ou lixo orgânico — nunca misture com recicláveis.",
+    icon: Sprout,
+  },
+  {
+    title: "Óleo de cozinha usado",
+    detail: "Nunca na pia ou no vaso sanitário. Guarde em garrafa PET e entregue em postos de coleta.",
+    icon: Trash2,
+  },
+];
 
 const Sustainability = () => {
   const { scans, loading } = useFamilyData();
@@ -206,27 +68,23 @@ const Sustainability = () => {
     );
   }
 
-  const receiptScans = scans.filter(s => s.scan_type === "receipt");
+  const receiptScans = scans.filter((s) => s.scan_type === "receipt");
   const hasData = receiptScans.length > 0;
 
-  const totalCO2 = deriveCO2(receiptScans);
-  const monthlyImpact = deriveMonthlyImpact(scans);
-  const categoryImpact = deriveCategoryImpact(scans);
-  const ecoScore = deriveEcoScore(receiptScans);
+  const items = receiptScans.flatMap(receiptItems);
+  const ecoScore = deriveEcoScore(items);
+  const packaging = derivePackaging(items);
+  const monthlyWaste = deriveMonthlyWaste(scans);
+  const categoryCounts = deriveCategoryCounts(items);
 
-  const totalItems = receiptScans.reduce((s, scan) => s + scan.item_count, 0);
-  const healthyItems = receiptScans.reduce((s, scan) => s + scan.healthy_count, 0);
-  const avoidItems = receiptScans.reduce((s, scan) => s + scan.avoid_count, 0);
+  const totalItems = items.length;
+  const avoidItems = receiptScans.reduce((sum, scan) => sum + scan.avoid_count, 0);
+  const wasteAvoided = deriveWasteAvoidedKg(avoidItems);
+  const ultraCount = items.filter((item) => item.nova_class === 4).length;
 
-  const wasteAvoided = avoidItems > 0 ? Math.round(avoidItems * 0.3 * 10) / 10 : 0;
-  const treesEquivalent = Math.round((totalCO2 / 21) * 10) / 10;
-
-  const ultraCount = receiptScans.reduce((s, scan) => {
-    const result = scan.result as ScanResult | null;
-    return s + (result?.items?.filter(i => i.nova_class === 4).length ?? 0);
-  }, 0);
-
-  const currentMonth = SEASONAL_FOODS[0];
+  const currentMonth = MONTH_LABELS[new Date().getMonth()];
+  const maxCategoryCount = Math.max(...categoryCounts.map((c) => c.count), 1);
+  const maxMonthlyWaste = Math.max(...monthlyWaste.map((m) => m.kg), 1);
 
   return (
     <div className="p-5 space-y-6 pb-6">
@@ -235,7 +93,7 @@ const Sustainability = () => {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <p className="text-xs text-muted-foreground">Impacto ambiental</p>
+          <p className="text-xs text-muted-foreground">Embalagens, reciclagem e desperdício</p>
           <h1 className="text-2xl font-display leading-tight">Sustentabilidade</h1>
         </div>
       </header>
@@ -257,14 +115,15 @@ const Sustainability = () => {
             </p>
           </div>
           <div className="border-l-2 border-success pl-3">
-            <p className="text-sm font-semibold">Impacto no planeta</p>
+            <p className="text-sm font-semibold">O que esta tela avalia</p>
             <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-              A produção dos alimentos gera emissões diferentes. Um impacto ambiental maior não significa que o alimento faz mal à saúde.
+              Aqui olhamos embalagens, reciclagem e desperdício. Nenhuma tela do app diz que um alimento é proibido
+              ou classifica a proteína da família como certa ou errada.
             </p>
           </div>
         </div>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Não é preciso cortar proteínas para cuidar do planeta: varie as fontes, planeje as porções e aproveite os alimentos sem desperdício.
+          Varie as fontes de proteína, planeje as porções e aproveite os alimentos sem desperdício.
           Para ajustar quantidades, procure orientação de um nutricionista.
         </p>
         <Button asChild variant="outline" className="max-w-full whitespace-normal h-auto min-h-10 py-2">
@@ -297,20 +156,20 @@ const Sustainability = () => {
                 Baseado em {receiptScans.length} {receiptScans.length === 1 ? "escaneamento" : "escaneamentos"} · {totalItems} itens analisados
               </p>
               <p className="mt-2 text-sm opacity-90">
-                Indicador ambiental, não uma nota de saúde. Ele não mede se a família consome proteína suficiente.
+                Indicador de embalagem e desperdício, não uma nota de saúde. Ele não mede se a família consome proteína suficiente.
               </p>
               <div className="grid grid-cols-3 gap-2 mt-5">
                 <div className="rounded-xl bg-white/15 backdrop-blur p-2.5">
-                  <p className="text-[10px] uppercase opacity-70">CO₂ estimado</p>
-                  <p className="text-sm font-bold">{totalCO2} kg</p>
+                  <p className="text-[10px] uppercase opacity-70">Menos embalagem</p>
+                  <p className="text-sm font-bold">{packaging.low} itens</p>
                 </div>
                 <div className="rounded-xl bg-white/15 backdrop-blur p-2.5">
                   <p className="text-[10px] uppercase opacity-70">Desperdício evitado</p>
                   <p className="text-sm font-bold">{wasteAvoided} kg</p>
                 </div>
                 <div className="rounded-xl bg-white/15 backdrop-blur p-2.5">
-                  <p className="text-[10px] uppercase opacity-70">Árvores eq.</p>
-                  <p className="text-sm font-bold">{treesEquivalent}</p>
+                  <p className="text-[10px] uppercase opacity-70">Ultraprocessados</p>
+                  <p className="text-sm font-bold">{ultraCount}</p>
                 </div>
               </div>
             </div>
@@ -322,10 +181,10 @@ const Sustainability = () => {
               <div className="w-9 h-9 rounded-xl bg-success/10 flex items-center justify-center mb-2">
                 <Sprout className="w-4 h-4 text-success" />
               </div>
-              <p className="text-xs text-muted-foreground">Itens de origem vegetal</p>
-              <p className="text-lg font-bold">{healthyItems}</p>
+              <p className="text-xs text-muted-foreground">Itens com menos embalagem</p>
+              <p className="text-lg font-bold">{packaging.low}</p>
               <p className="text-xs font-semibold text-success mt-0.5">
-                {totalItems > 0 ? Math.round((healthyItems / totalItems) * 100) : 0}% do carrinho
+                {totalItems > 0 ? Math.round((packaging.low / totalItems) * 100) : 0}% do carrinho
               </p>
             </div>
             <div className="bg-card rounded-2xl p-4 shadow-soft">
@@ -339,14 +198,6 @@ const Sustainability = () => {
               </p>
             </div>
             <div className="bg-card rounded-2xl p-4 shadow-soft">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
-                <TreePine className="w-4 h-4 text-primary" />
-              </div>
-              <p className="text-xs text-muted-foreground">Pegada de carbono</p>
-              <p className="text-lg font-bold">{totalCO2} kg CO₂e</p>
-              <p className="text-xs text-muted-foreground mt-0.5">estimativa por item</p>
-            </div>
-            <div className="bg-card rounded-2xl p-4 shadow-soft">
               <div className="w-9 h-9 rounded-xl bg-accent/10 flex items-center justify-center mb-2">
                 <Recycle className="w-4 h-4 text-accent" />
               </div>
@@ -354,30 +205,39 @@ const Sustainability = () => {
               <p className="text-lg font-bold">{wasteAvoided} kg</p>
               <p className="text-xs text-muted-foreground mt-0.5">estimativa por item evitado</p>
             </div>
+            <div className="bg-card rounded-2xl p-4 shadow-soft">
+              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center mb-2">
+                <Trash2 className="w-4 h-4 text-primary" />
+              </div>
+              <p className="text-xs text-muted-foreground">Itens embalados</p>
+              <p className="text-lg font-bold">{packaging.packaged}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">geram embalagem para reciclar</p>
+            </div>
           </div>
 
-          {/* Monthly CO2 trend */}
-          {monthlyImpact.length > 0 && (
+          {/* Monthly waste trend */}
+          {monthlyWaste.length > 0 && (
             <section className="bg-card rounded-3xl p-5 shadow-soft">
               <div className="flex items-center justify-between mb-1">
-                <h2 className="font-display text-xl">Evolução da pegada de carbono</h2>
+                <h2 className="font-display text-xl">Desperdício evitado por mês</h2>
               </div>
-              <p className="text-xs text-muted-foreground mb-4">CO₂e estimado (kg) por mês</p>
+              <p className="text-xs text-muted-foreground mb-4">
+                Kg estimados a partir dos itens que a família deixou de levar — não é uma pesagem real.
+              </p>
               <div className="space-y-3">
-                {monthlyImpact.map((m, i) => {
-                  const maxCO2 = Math.max(...monthlyImpact.map(x => x.co2), 1);
-                  const widthPct = (m.co2 / maxCO2) * 100;
-                  const prevCO2 = i > 0 ? monthlyImpact[i - 1].co2 : m.co2;
-                  const trend = m.co2 - prevCO2;
+                {monthlyWaste.map((month, i) => {
+                  const widthPct = (month.kg / maxMonthlyWaste) * 100;
+                  const previous = i > 0 ? monthlyWaste[i - 1].kg : month.kg;
+                  const trend = month.kg - previous;
                   return (
                     <div key={i}>
                       <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="font-semibold">{m.label}</span>
+                        <span className="font-semibold">{month.label}</span>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold">{m.co2} kg</span>
+                          <span className="font-bold">{month.kg} kg</span>
                           {i > 0 && trend !== 0 && (
-                            <span className={`flex items-center gap-0.5 ${trend < 0 ? "text-success" : "text-destructive"}`}>
-                              <TrendingDown className={`w-3 h-3 ${trend > 0 ? "rotate-90" : ""}`} />
+                            <span className={`flex items-center gap-0.5 ${trend > 0 ? "text-success" : "text-destructive"}`}>
+                              <TrendingDown className={`w-3 h-3 ${trend < 0 ? "rotate-90" : ""}`} />
                               {Math.abs(Math.round(trend * 10) / 10)}
                             </span>
                           )}
@@ -399,24 +259,30 @@ const Sustainability = () => {
             </section>
           )}
 
-          {/* Category impact */}
-          {categoryImpact.length > 0 && (
+          {/* Category breakdown */}
+          {categoryCounts.length > 0 && (
             <section className="bg-card rounded-3xl p-5 shadow-soft">
-              <h2 className="font-display text-xl mb-1">Impacto por categoria</h2>
-              <p className="text-xs text-muted-foreground mb-2">Pegada de carbono estimada por grupo alimentar — não é uma classificação de alimentos saudáveis ou prejudiciais.</p>
-              <p className="text-xs text-muted-foreground mb-4">Os valores somam referências por kg de cada item identificado, sem ajustar ao peso comprado; não representam as emissões reais da família. Origem, produção e transporte também influenciam o impacto.</p>
+              <h2 className="font-display text-xl mb-1">Itens por categoria</h2>
+              <p className="text-xs text-muted-foreground mb-2">
+                A etiqueta “menos embalagem” é uma estimativa pelo grupo do alimento — não diz se a categoria é saudável ou não.
+              </p>
+              <p className="text-xs text-muted-foreground mb-4">
+                O app ainda não identifica o material de cada embalagem, então a reciclagem depende do descarte feito em casa.
+              </p>
               <ul className="space-y-2.5">
-                {categoryImpact.map((c) => {
-                  const widthPct = Math.min((c.co2 / MAX_CATEGORY_CO2) * 100, 100);
+                {categoryCounts.map((c) => {
+                  const widthPct = (c.count / maxCategoryCount) * 100;
                   return (
                     <li key={c.category} className="flex items-center gap-3">
                       <span className="text-sm flex-1 min-w-0 break-words">{c.label}</span>
-                      <span className="text-sm font-bold w-16 shrink-0 text-right text-foreground">{c.co2} kg</span>
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                        c.lowPackaging ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"
+                      }`}>
+                        {c.lowPackaging ? "menos embalagem" : "mais embalagem"}
+                      </span>
+                      <span className="text-sm font-bold w-8 shrink-0 text-right text-foreground">{c.count}</span>
                       <div className="w-16 sm:w-24 shrink-0 h-2 bg-muted rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${widthPct}%` }}
-                        />
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${widthPct}%` }} />
                       </div>
                     </li>
                   );
@@ -424,6 +290,30 @@ const Sustainability = () => {
               </ul>
             </section>
           )}
+
+          {/* Recycling guide */}
+          <section className="bg-card rounded-3xl p-5 shadow-soft">
+            <div className="flex items-center gap-2 mb-3">
+              <Recycle className="w-4 h-4 text-accent" />
+              <h2 className="font-display text-xl">Como reciclar as embalagens</h2>
+            </div>
+            <p className="text-xs text-muted-foreground mb-4">
+              Orientações gerais para a coleta seletiva da sua cidade. O app não identifica o material de cada embalagem.
+            </p>
+            <ul className="space-y-3">
+              {RECYCLING_GUIDE.map((entry) => (
+                <li key={entry.title} className="flex gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                    <entry.icon className="w-4 h-4 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{entry.title}</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{entry.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {/* Sustainability seals */}
           <section className="bg-card rounded-3xl p-5 shadow-soft">
@@ -439,18 +329,18 @@ const Sustainability = () => {
                   </div>
                   <div>
                     <p className="text-sm font-bold text-success">Eco Família</p>
-                    <p className="text-xs text-muted-foreground">Sua família faz escolhas de baixo impacto ambiental</p>
+                    <p className="text-xs text-muted-foreground">Sua família faz compras com menos embalagem e menos desperdício</p>
                   </div>
                 </div>
               )}
-              {healthyItems > 20 && (
+              {packaging.low > 20 && (
                 <div className="flex items-center gap-3 rounded-2xl bg-success/10 p-3">
                   <div className="w-10 h-10 rounded-xl bg-success/20 flex items-center justify-center">
                     <Sprout className="w-5 h-5 text-success" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-success">Carrinho Verde</p>
-                    <p className="text-xs text-muted-foreground">{healthyItems} itens de origem vegetal escaneados</p>
+                    <p className="text-sm font-bold text-success">Carrinho Leve</p>
+                    <p className="text-xs text-muted-foreground">{packaging.low} itens chegaram com pouca embalagem</p>
                   </div>
                 </div>
               )}
@@ -497,7 +387,7 @@ const Sustainability = () => {
               <h2 className="font-display text-xl">Alimentos da época</h2>
             </div>
             <p className="text-xs text-muted-foreground mb-3">
-              Alimentos locais e sazonais têm menor pegada de carbono e são mais baratos.
+              Alimentos da estação costumam custar menos, ter mais sabor e chegar com menos embalagem.
             </p>
             <div className="space-y-3">
               {SEASONAL_FOODS.map((season) => (
@@ -508,7 +398,7 @@ const Sustainability = () => {
                       <span
                         key={food}
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
-                          season.month === currentMonth.month
+                          season.month === currentMonth
                             ? "bg-success/15 text-success ring-1 ring-success"
                             : "bg-muted text-muted-foreground"
                         }`}
@@ -531,19 +421,19 @@ const Sustainability = () => {
             <ul className="space-y-3 text-sm">
               <li className="flex gap-3">
                 <Sprout className="w-4 h-4 text-success mt-0.5 shrink-0" />
-                <span>Escolha mais frutas e vegetais da estação — eles custam menos e têm menor impacto ambiental.</span>
+                <span>Prefira feiras e alimentos in natura: vêm com menos embalagem e costumam custar menos.</span>
               </li>
               <li className="flex gap-3">
                 <Recycle className="w-4 h-4 text-accent mt-0.5 shrink-0" />
                 <span>Reduza ultraprocessados: cada item evitado economiza cerca de 0,3 kg de desperdício de embalagens.</span>
               </li>
               <li className="flex gap-3">
-                <TreePine className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                <span>Uma árvore absorve cerca de 21 kg de CO₂ por ano. Suas compras equivalem a {treesEquivalent} árvore(s).</span>
+                <Trash2 className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <span>Separe recicláveis secos e limpos: uma embalagem suja pode fazer o lote inteiro ir fora.</span>
               </li>
               <li className="flex gap-3">
                 <Droplets className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                <span>Feijão e lentilha fornecem proteínas e costumam ter menor impacto ambiental que a carne bovina. Varie as fontes conforme as necessidades, preferências e possibilidades da família, sem excluir grupos alimentares por causa do Eco Score.</span>
+                <span>Feijão e lentilha são proteínas acessíveis e rendem muito — variar as fontes do cardápio ajuda a economizar e a desperdiçar menos.</span>
               </li>
             </ul>
           </section>
@@ -557,7 +447,8 @@ const Sustainability = () => {
             <div>
               <h2 className="text-xl font-display mb-2">Nenhum escaneamento ainda</h2>
               <p className="text-sm text-muted-foreground">
-                Escaneie sua primeira nota fiscal para ver o impacto ambiental das suas compras — pegada de carbono, desperdício evitado, selos verdes e muito mais.
+                Escaneie sua primeira nota fiscal para ver quantas embalagens suas compras geram,
+                quanto desperdício foi evitado e quais selos verdes a família conquista.
               </p>
             </div>
             <Link
