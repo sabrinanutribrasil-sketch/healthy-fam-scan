@@ -13,3 +13,6 @@
 - Treat `subscriptions` as the source of truth for Premium access, always filtered by payment environment, because test and live records share the same database.
 - Use embedded checkout sessions and authenticated user metadata because purchases must remain linked to the correct family account.
 - Inside the Android app (Capacitor) Premium is sold only through Google Play via RevenueCat (`src/lib/native-purchases.ts`), because store rules forbid Stripe for digital goods there; the `revenuecat-webhook` function writes those purchases into the same `subscriptions` table.
+
+- Password strength rules live in src/lib/password-rules.ts and are shared by signup and reset so both screens enforce the same visible checklist.
+- Receipt OCR prompts must forbid inventing items and treat each image independently, because saved scans feed family history.

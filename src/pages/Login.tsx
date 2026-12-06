@@ -12,12 +12,14 @@ import { usePrivacyConsent } from "@/hooks/use-privacy-consent";
 import { toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { passwordResetUrl } from "@/lib/password-recovery";
+import { isStrongPassword } from "@/lib/password-rules";
+import { PasswordRules } from "@/components/PasswordRules";
 
 const signupSchema = z.object({
   displayName: z.string().trim().min(2, "Mínimo 2 caracteres").max(60),
   familyName: z.string().trim().min(2, "Informe o nome da família").max(60),
   email: z.string().trim().email("E-mail inválido").max(255),
-  password: z.string().min(8, "Mínimo 8 caracteres").max(72),
+  password: z.string().max(72).refine(isStrongPassword, "A senha precisa ter 8+ caracteres, letra maiúscula, minúscula e número"),
 });
 
 const loginSchema = z.object({
@@ -158,6 +160,7 @@ const Login = () => {
             <div>
               <Label>Senha</Label>
               <Input type="password" value={form.password} onChange={set("password")} placeholder="••••••••" className="h-12 mt-1.5 rounded-xl bg-card" />
+              {mode === "signup" && <PasswordRules password={form.password} />}
               {mode === "login" && (
                 <button type="button" onClick={handleForgot} className="text-xs text-primary font-semibold mt-2">
                   Esqueci minha senha

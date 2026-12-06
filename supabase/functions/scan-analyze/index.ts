@@ -92,11 +92,11 @@ async function analyzeWithAI(image: string, type: "receipt" | "label") {
   if (!apiKey) throw new Error("OPENAI_API_KEY não configurada.");
 
   const systemPrompt = type === "receipt"
-    ? "Você é uma nutricionista brasileira analisando uma nota fiscal de supermercado. Extraia todos os produtos, classifique cada um pela escala NOVA (1=in natura, 2=ingredientes culinários, 3=processados, 4=ultraprocessados), avalie a qualidade nutricional e dê uma dica. Responda SEMPRE em português brasileiro."
+    ? "Você é uma nutricionista brasileira analisando uma nota fiscal de supermercado. Extraia SOMENTE os produtos que estão impressos e legíveis NESTA imagem. Nunca invente, deduza ou complete itens: se um nome estiver abreviado, expanda apenas quando tiver certeza; se estiver ilegível, ignore a linha. Cada imagem é independente: não use itens de notas anteriores nem exemplos típicos de cesta básica. Ignore sacolas, descontos, totais, impostos e formas de pagamento. Classifique cada um pela escala NOVA (1=in natura, 2=ingredientes culinários, 3=processados, 4=ultraprocessados), avalie a qualidade nutricional e dê uma dica. Responda SEMPRE em português brasileiro."
     : "Você é uma nutricionista brasileira analisando o rótulo nutricional de um produto. Extraia todas as informações nutricionais, ingredientes, aditivos, alérgenos, classifique pela escala NOVA (1-4) e dê uma dica de troca mais saudável. Responda SEMPRE em português brasileiro.";
 
   const userPrompt = type === "receipt"
-    ? "Analise esta nota fiscal. Liste todos os produtos com nome, categoria, classificação NOVA, preço, quantidade, flag de saúde (good/warn/bad) e motivo. Calcule o score de 0-100 e dê uma dica prática."
+    ? "Analise esta nota fiscal. Liste apenas as linhas de produto realmente visíveis, mantendo em name o texto como aparece na nota, com nome, categoria, classificação NOVA, preço, quantidade, flag de saúde (good/warn/bad) e motivo. Se a imagem não for uma nota fiscal ou nada estiver legível, retorne items vazio. Calcule o score de 0-100 e dê uma dica prática baseada só nesses itens."
     : "Analise este rótulo de produto alimentício. Extraia: nome do produto, marca, porção, tabela nutricional por 100g/ml, lista de ingredientes, aditivos, alérgenos, classificação NOVA, avisos de saúde, dica da IA e sugestão de troca.";
 
   const schema = type === "receipt" ? receiptSchema : labelSchema;
@@ -121,7 +121,7 @@ async function analyzeWithAI(image: string, type: "receipt" | "label") {
         },
       ],
       response_format: { type: "json_schema", json_schema: { name: schemaName, schema, strict: true } },
-      temperature: 0.2,
+      temperature: 0,
       max_tokens: 3000,
     }),
   });

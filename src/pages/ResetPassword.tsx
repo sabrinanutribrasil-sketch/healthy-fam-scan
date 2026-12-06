@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { recoveryLinkState } from "@/lib/password-recovery";
+import { isStrongPassword } from "@/lib/password-rules";
+import { PasswordRules } from "@/components/PasswordRules";
 
 const ResetPassword = () => {
   const navigate = useNavigate();
@@ -49,7 +51,7 @@ const ResetPassword = () => {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || status !== "ready") return;
-    if (password.length < 8) return toast.error("A senha precisa ter no mínimo 8 caracteres");
+    if (!isStrongPassword(password)) return toast.error("A senha precisa ter 8+ caracteres, letra maiúscula, minúscula e número");
     if (password !== confirm) return toast.error("As senhas não conferem");
     setLoading(true);
     try {
@@ -84,6 +86,7 @@ const ResetPassword = () => {
             <div>
               <Label htmlFor="new-password">Nova senha</Label>
               <Input id="new-password" aria-label="Nova senha" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 mt-1.5 rounded-xl bg-card" />
+              <PasswordRules password={password} />
             </div>
             <div>
               <Label htmlFor="confirm-password">Confirme a nova senha</Label>
