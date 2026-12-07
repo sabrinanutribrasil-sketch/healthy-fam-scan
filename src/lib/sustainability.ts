@@ -67,7 +67,8 @@ export function deriveMonthlyWaste(scans: ScanRecord[]): MonthlyWaste[] {
 
   for (const scan of scans.filter((s) => s.scan_type === "receipt")) {
     const date = new Date(scan.created_at);
-    const key = `${date.getFullYear()}-${date.getMonth()}`;
+    // Zero-padded so "2026-9" (September) does not sort after "2026-10" (October).
+    const key = `${date.getFullYear()}-${String(date.getMonth()).padStart(2, "0")}`;
     if (!byMonth[key]) byMonth[key] = { label: MONTH_LABELS[date.getMonth()], kg: 0 };
     byMonth[key].kg += deriveWasteAvoidedKg(scan.avoid_count);
   }
