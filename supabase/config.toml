@@ -1,18 +1,17 @@
 project_id = "pfuhxhlooghwvbawbgjx"
 
-[functions.create-checkout]
-verify_jwt = false
-
-[functions.payments-webhook]
-verify_jwt = false
-
-[functions.meal-planner]
-verify_jwt = true
-
-[functions.scan-analyze]
-verify_jwt = true
-
-[functions.delete-account]
-verify_jwt = true
-[functions.revenuecat-webhook]
-verify_jwt = false
+[functions]
+  [functions.auth-email-hook]
+    verify_jwt = false
+  [functions.create-checkout]
+    verify_jwt = false
+  [functions.delete-account]
+    verify_jwt = true
+  [functions.meal-planner]
+    verify_jwt = true
+  [functions.payments-webhook]
+    verify_jwt = false
+  [functions.revenuecat-webhook]
+    verify_jwt = false
+  [functions.scan-analyze]
+    verify_jwt = true
