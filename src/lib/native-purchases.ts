@@ -8,6 +8,19 @@ const androidKey = (import.meta.env.VITE_REVENUECAT_ANDROID_KEY as string | unde
 export const isNativeAndroid = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
 export const isNativeBillingConfigured = () => isNativeAndroid() && Boolean(androidKey);
 
+/** Rejects if the store never answers, so the buy button cannot stay frozen. */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
+const STORE_UNAVAILABLE = "Não foi possível conectar à Google Play. Verifique sua internet e tente novamente em alguns minutos.";
+
 let configuredFor: string | null = null;
 
 async function ensureConfigured(userId: string) {
@@ -24,14 +37,14 @@ async function ensureConfigured(userId: string) {
 
 /** Buys the plan via Google Play; access is activated by the RevenueCat webhook writing to subscriptions. */
 export async function purchaseNativePlan(userId: string, plan: NativePlan) {
-  const Purchases = await ensureConfigured(userId);
-  const { current } = await Purchases.getOfferings();
+  const Purchases = await withTimeout(ensureConfigured(userId), 15000, STORE_UNAVAILABLE);
+  const { current } = await withTimeout(Purchases.getOfferings(), 15000, STORE_UNAVAILABLE);
   const pkg = plan === "monthly" ? current?.monthly : current?.annual;
   if (!pkg) throw new Error("Plano indisponível no Google Play no momento.");
   await Purchases.purchasePackage({ aPackage: pkg });
 }
 
 export async function restoreNativePurchases(userId: string) {
-  const Purchases = await ensureConfigured(userId);
-  await Purchases.restorePurchases();
+  const Purchases = await withTimeout(ensureConfigured(userId), 15000, STORE_UNAVAILABLE);
+  await withTimeout(Purchases.restorePurchases(), 20000, STORE_UNAVAILABLE);
 }

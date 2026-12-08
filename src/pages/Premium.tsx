@@ -78,7 +78,7 @@ export default function Premium() {
   }
 
   return (
-    <div className="container mx-auto max-w-5xl px-4 py-8 space-y-8">
+    <div className="container mx-auto max-w-5xl px-4 pt-8 pb-32 space-y-8">
       <header className="text-center space-y-3">
         <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm text-primary">
           <Sparkles className="h-4 w-4" />
